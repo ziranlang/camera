@@ -12,7 +12,7 @@
     "service.json": "fe091e13f78b955b13c613461a4b972a3716cc4b9387eb6b63cc23258a16b980",
     "unavailable.c": "a3acea574d3716d9a49e6960ddd5d7600df56f21da76b455a0f76c5aa1b4e981",
     "web.ts": "d2a0c4ef21b4225e39926b22ffa28bd7924eef81b5ead3714531fa6c7686f4b0",
-    "zx-package.json": "0ac05c23e7af43b0925c432eae8eae77e4ad32290f09bdea28a93f29cdaa3eb8"
+    "zx-package.json": "e38fb424804db12ea5c1b01cf3d861db8134c157d01c19c55c57a7a97d9c59f7"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -77,6 +77,17 @@
     {
       "title": "Reviewed camera source baseline",
       "url": "https://git.waozi.xyz/ziran/camera/src/commit/ee56470f9b329ad827dacce038757241475843b8"
+    }
+  ],
+  "follow_up_reviews": [
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "442567153c1bc435e3f6a3b8ba233be994efcaf3",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the exact dependency pins with their reviewed manifest and verified each new pin descends from the old pin in its canonical repository. The changed declarations are ziran/host. Other manifest fields and reviewed file fingerprints matched. This follow-up reviewed the manifest changes."
     }
   ]
 }

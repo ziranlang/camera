@@ -67,11 +67,10 @@ public final class Camera {
     private boolean front;
     private long lastFrame;
 
-    private String pendingCamera;
-    private int pendingToken;
-
     public static final class Permission extends Fragment {
         Camera camera;
+        String cameraId;
+        int generation;
 
         @Override
         public void onRequestPermissionsResult(
@@ -85,7 +84,7 @@ public final class Camera {
             if (fragments != null)
                 fragments.beginTransaction().remove(this).commitAllowingStateLoss();
             if (owner != null)
-                owner.answered(granted, activity);
+                owner.answered(generation, cameraId, granted, activity);
         }
     }
 
@@ -178,10 +177,12 @@ public final class Camera {
     }
 
     private void ask(Activity activity, int token, String id) {
-        pendingCamera = id;
-        pendingToken = token;
+        synchronized (lock) {
+            if (token != generation || !"permission".equals(state))
+                return;
+        }
         if (activity.isFinishing() || window.get() != activity) {
-            answered(false, null);
+            answered(token, id, false, null);
             return;
         }
         FragmentManager fragments = activity.getFragmentManager();
@@ -190,6 +191,8 @@ public final class Camera {
             fragments.beginTransaction().remove(old).commitAllowingStateLoss();
         Permission fragment = new Permission();
         fragment.camera = this;
+        fragment.cameraId = id;
+        fragment.generation = token;
         fragments.beginTransaction()
             .add(fragment, PERMISSION_TAG)
             .commitAllowingStateLoss();
@@ -197,25 +200,27 @@ public final class Camera {
         fragment.requestPermissions(new String[] {Manifest.permission.CAMERA}, 1);
     }
 
-    void answered(boolean granted, Activity activity) {
-        String id = pendingCamera;
-        int token = pendingToken;
-        pendingCamera = null;
+    void answered(int token, String id, boolean granted, Activity activity) {
+        boolean blocked = !granted && activity != null && Build.VERSION.SDK_INT >= 23
+            && !activity.shouldShowRequestPermissionRationale(
+                Manifest.permission.CAMERA);
+        boolean accepted = granted && id != null;
         synchronized (lock) {
             if (token != generation || !"permission".equals(state))
                 return;
+            generation++;
+            token = generation;
+            state = accepted ? "starting" : "denied";
+            reason = accepted ? "" : blocked ? "blocked" : "denied";
         }
-        if (granted && id != null) {
-            start(set("starting", ""), id);
-            return;
-        }
-        boolean blocked = activity != null && Build.VERSION.SDK_INT >= 23
-            && !activity.shouldShowRequestPermissionRationale(
-                Manifest.permission.CAMERA);
-        set("denied", blocked ? "blocked" : "denied");
+        if (accepted)
+            start(token, id);
     }
 
     private void start(int token, String id) {
+        HandlerThread started = null;
+        ImageReader frames = null;
+        boolean attached = false;
         try {
             CameraCharacteristics traits = manager.getCameraCharacteristics(id);
             Integer orientation = traits.get(CameraCharacteristics.SENSOR_ORIENTATION);
@@ -229,17 +234,16 @@ public final class Camera {
                 fail(token, "unavailable");
                 return;
             }
-            HandlerThread started = new HandlerThread("ziran-camera");
+            started = new HandlerThread("ziran-camera");
             started.start();
             Handler cameraHandler = new Handler(started.getLooper());
-            ImageReader frames = ImageReader.newInstance(
+            frames = ImageReader.newInstance(
                 size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 2);
             synchronized (lock) {
                 if (token != generation) {
-                    frames.close();
-                    started.quitSafely();
                     return;
                 }
+                attached = true;
                 thread = started;
                 handler = cameraHandler;
                 reader = frames;
@@ -277,6 +281,13 @@ public final class Camera {
             fail(token, "denied");
         } catch (CameraAccessException | RuntimeException error) {
             fail(token, "camera");
+        } finally {
+            if (!attached) {
+                if (frames != null)
+                    frames.close();
+                if (started != null)
+                    started.quitSafely();
+            }
         }
     }
 
@@ -566,20 +577,22 @@ public final class Camera {
     }
 
     private void fail(int token, String why) {
-        synchronized (lock) {
-            if (token != generation)
-                return;
-        }
-        stop("error", why);
+        stop(token, true, "error", why);
     }
 
     private void stop(String next, String why) {
+        stop(0, false, next, why);
+    }
+
+    private void stop(int token, boolean conditional, String next, String why) {
         HandlerThread oldThread;
         Handler oldHandler;
         ImageReader oldReader;
         CameraDevice oldDevice;
         CameraCaptureSession oldSession;
         synchronized (lock) {
+            if (conditional && token != generation)
+                return;
             generation++;
             state = next;
             reason = why;
@@ -606,10 +619,10 @@ public final class Camera {
             if (oldReader != null)
                 oldReader.close();
         };
-        if (oldHandler != null && oldHandler.post(release))
-            oldThread.quitSafely();
-        else
+        if (oldHandler == null || !oldHandler.post(release))
             release.run();
+        if (oldThread != null)
+            oldThread.quitSafely();
     }
 
     private String status(boolean frame) {

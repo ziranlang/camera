@@ -1,0 +1,11 @@
+{
+  "prepare": "zx_camera_prepare",
+  "ui": true,
+  "native": {"sources": ["unavailable.c"]},
+  "android": {
+    "sources": ["android.c"],
+    "java": ["java/Camera.java"],
+    "permissions": ["android.permission.CAMERA"]
+  },
+  "web": "web.ts"
+}

@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "name": "ziran/camera",
+  "description": "Show the camera's live picture and hand its frames to readers such as QR decoding.",
+  "dependencies": {
+    "ziran/host": "e42f843f2dba0ab895946c0819555add809bcbb3"
+  },
+  "hosts": {
+    "service": "service.json",
+    "include": [
+      "android.c",
+      "unavailable.c",
+      "java/Camera.java",
+      "web.ts"
+    ]
+  },
+  "entries": {
+    "camera": {
+      "source": "camera.ts",
+      "kind": "library"
+    }
+  }
+}

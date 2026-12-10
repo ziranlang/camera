@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "module": "ziran/camera",
+  "audit_kind": "source-review",
+  "source_commit": "ee56470f9b329ad827dacce038757241475843b8",
+  "reviewed_at": "2026-12-10",
+  "reviewer": "Codex-assisted internal review",
+  "source_files": {
+    "android.c": "5124e4ac7a626d62481b7df9fd5ee3112719276e3ac5e4b39c02f20979161290",
+    "camera.ts": "f3ce5aabf83c77685f29ae11f242501c0e3edfd8688fb15f18030fecb75732d6",
+    "java/Camera.java": "1fe1d661cdf43db49970d455457d8c6a91c76bb992631c225a6d9086ece2cd65",
+    "service.json": "fe091e13f78b955b13c613461a4b972a3716cc4b9387eb6b63cc23258a16b980",
+    "unavailable.c": "a3acea574d3716d9a49e6960ddd5d7600df56f21da76b455a0f76c5aa1b4e981",
+    "web.ts": "d2a0c4ef21b4225e39926b22ffa28bd7924eef81b5ead3714531fa6c7686f4b0",
+    "zx-package.json": "0ac05c23e7af43b0925c432eae8eae77e4ad32290f09bdea28a93f29cdaa3eb8"
+  },
+  "status": "reviewed-with-findings",
+  "findings": [
+    {
+      "id": "CAMERA-1",
+      "severity": "medium",
+      "status": "fixed",
+      "title": "Stale permission callbacks could change a reopened session",
+      "files": [
+        "java/Camera.java"
+      ],
+      "evidence": "Before ee56470 permission fragments read service-wide request identity, then checked generation separately from the state transition. Each fragment now carries its camera id and generation; answered validates and transitions in the same synchronized block.",
+      "recommendation": "Preserve generation ownership across asynchronous permission callbacks."
+    },
+    {
+      "id": "CAMERA-2",
+      "severity": "medium",
+      "status": "fixed",
+      "title": "Old failures could stop a newer camera session",
+      "files": [
+        "java/Camera.java"
+      ],
+      "evidence": "Before ee56470 fail checked generation before calling an unconditional stop. Conditional stop now compares generation and detaches the resources in one synchronized block.",
+      "recommendation": "Keep conditional failure cleanup atomic with session selection."
+    },
+    {
+      "id": "CAMERA-3",
+      "severity": "low",
+      "status": "fixed",
+      "title": "Early initialization failure could leak a camera thread",
+      "files": [
+        "java/Camera.java"
+      ],
+      "evidence": "start now releases unattached ImageReader and HandlerThread instances in finally. stop also quits its detached thread if posting release fails.",
+      "recommendation": "Keep local resource cleanup until ownership transfers to the session."
+    },
+    {
+      "id": "CAMERA-4",
+      "severity": "low",
+      "status": "accepted",
+      "title": "Camera frames remain in ordinary process memory",
+      "files": [
+        "android.c",
+        "java/Camera.java"
+      ],
+      "evidence": "Camera2 luma and JPEG frames are copied into Java arrays and native image buffers. Native retention is bounded to six images (three luma/preview pairs); close forgets these handles, but free and Java GC do not erase the bytes.",
+      "recommendation": "Close the camera when its view is dismissed; avoid retaining or logging frame contents. This module does not provide secure erasure."
+    }
+  ],
+  "limitations": [
+    "Internal source review, not an independent security certification. Android Camera2, JNI and the runtime image provider are external trust boundaries.",
+    "Local ASan+UBSan checks cover native ring replacement, lookup, load, wraparound and cleanup, not a JVM or Camera2 implementation under sanitizers.",
+    "API35 private AVD verified runtime permission, live preview, close/reopen, exact generated QR decode, automatic test-server enrollment and session fetch. Camera service reported no active clients after successful pairing.",
+    "API21 NDK syntax checks and full APK linking passed for armeabi-v7a and arm64-v8a. Physical ARM camera behavior and ARM decode latency remain unmeasured.",
+    "Linux V4L2 and web capture are not implemented and explicitly return unavailable. Runtime hosts must close the service when its camera view goes away."
+  ],
+  "quantum": {
+    "classification": "No cryptographic operations",
+    "algorithms": []
+  },
+  "references": [
+    {
+      "title": "Reviewed camera source baseline",
+      "url": "https://git.waozi.xyz/ziran/camera/src/commit/ee56470f9b329ad827dacce038757241475843b8"
+    }
+  ]
+}

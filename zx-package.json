@@ -1,6 +1,7 @@
 {
   "format": 1,
   "name": "ziran/camera",
+  "license": "BSD-3-Clause",
   "description": "Show the camera's live picture and hand its frames to readers such as QR decoding.",
   "dependencies": {
     "ziran/host": "769588508ceb7348a469175133ec5fc1bda74b0a"
@@ -19,5 +20,6 @@
       "source": "camera.ts",
       "kind": "library"
     }
-  }
+  },
+  "assets": ["LICENSE"]
 }

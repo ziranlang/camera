@@ -12,6 +12,8 @@ export interface Status {
   frame: number;
   width: number;
   height: number;
+  /** Clockwise quarter-turn from raw luma to the upright preview. */
+  rotation: number;
   preview: Picture | undefined;
   luma: Picture | undefined;
 }
@@ -38,6 +40,10 @@ function status(message: Record<string, unknown>): Status {
     frame: typeof value.frame === "number" ? value.frame : 0,
     width: typeof value.width === "number" ? value.width : 0,
     height: typeof value.height === "number" ? value.height : 0,
+    rotation:
+      value.rotation === 90 || value.rotation === 180 || value.rotation === 270
+        ? value.rotation
+        : 0,
     preview: picture(value.preview, "image/jpeg"),
     luma: picture(value.luma, "image/x-ziran-gray")
   };

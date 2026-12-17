@@ -6,7 +6,10 @@ to readers such as `decodeImage` in `ziran/qr`. Android uses Camera2. Linux
 
 `ziran/camera/camera` exposes `open(facing)`, `poll()`, `close()` and
 `openSettings()`. Each returns a status with `state`, `reason`, `frame`,
-`width`, `height`, `preview` and `luma`.
+`width`, `height`, `rotation`, `preview` and `luma`. `rotation` is the clockwise
+quarter-turn (0, 90, 180 or 270 degrees) from that frame's raw luma to its upright
+preview. It is captured with the frame, so readers can rotate recognition and
+geometry consistently even if the display turns while processing.
 
 | State | Meaning |
 | --- | --- |

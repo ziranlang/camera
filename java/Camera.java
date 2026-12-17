@@ -55,6 +55,7 @@ public final class Camera {
     private byte[] preview;
     private int previewWidth;
     private int previewHeight;
+    private int frameRotation;
     private byte[] polledLuma;
     private byte[] polledPreview;
 
@@ -414,6 +415,7 @@ public final class Camera {
                 preview = picture.jpeg;
                 previewWidth = picture.width;
                 previewHeight = picture.height;
+                frameRotation = rotation;
             }
         } catch (RuntimeException error) {
             fail(token, "camera");
@@ -610,6 +612,7 @@ public final class Camera {
             preview = null;
             polledLuma = null;
             polledPreview = null;
+            frameRotation = 0;
         }
         Runnable release = () -> {
             if (oldSession != null)
@@ -643,6 +646,7 @@ public final class Camera {
                 result.put("frame", sequence);
                 result.put("width", previewWidth);
                 result.put("height", previewHeight);
+                result.put("rotation", frameRotation);
             }
         } catch (JSONException error) {
             throw new IllegalStateException(error);

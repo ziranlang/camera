@@ -10,6 +10,7 @@
     "service": "service.json",
     "include": [
       "android.c",
+      "linux.c",
       "unavailable.c",
       "java/Camera.java",
       "web.ts"
@@ -21,5 +22,7 @@
       "kind": "library"
     }
   },
-  "assets": ["LICENSE"]
+  "assets": [
+    "LICENSE"
+  ]
 }

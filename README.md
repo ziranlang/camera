@@ -1,8 +1,8 @@
 # Camera
 
 The `camera` host service shows a camera's live picture and hands its frames
-to readers such as `decodeImage` in `ziran/qr`. Android uses Camera2. Linux
-(V4L2) and the web report `unavailable` for now.
+to readers such as `decodeImage` in `ziran/qr`. Android uses Camera2. Linux uses V4L2 streaming capture with YUYV frames.
+The web reports `unavailable`.
 
 `ziran/camera/camera` exposes `open(facing)`, `poll()`, `close()` and
 `openSettings()`. Each returns a status with `state`, `reason`, `frame`,
@@ -23,7 +23,7 @@ geometry consistently even if the display turns while processing.
 
 `open` takes `back` or `front` and asks for `android.permission.CAMERA` at run
 time when needed. A live status carries two live image handles for the
-newest frame. `preview` is an upright JPEG of at most 480 pixels per side for
+newest frame. `preview` is an upright image of at most 480 pixels per side for
 Ziran's image view, mirrored for the front camera. `luma` is the frame's
 brightness plane as `image/x-ziran-gray`: a little-endian 32-bit width and
 height followed by one byte per pixel, row after row, in the sensor's
@@ -31,3 +31,15 @@ orientation. Frames come from the largest YUV size up to 1280 by 720 at no
 more than about twelve per second. The service keeps the last three frames'
 images, so poll and decode one frame at a time. `close` stops the camera and
 releases its images. Close the camera when its view goes away.
+
+Linux provides its preview as `image/x-ziran-rgba` (8-byte little-endian
+width/height header, followed by RGBA pixels). The raw luma stays unmirrored
+and reports rotation zero. It opens the first V4L2 capture device supporting
+streaming YUYV at up to 4096 pixels per edge; unsupported formats report an
+error. Linux external cameras do not expose Android facing selection or
+permission settings. No actual Linux camera device was exercised by the
+frame-conversion regression.
+
+The fixture `tests/linux-frame.c` exercises production conversion, stride,
+front preview mirroring, unmirrored raw geometry, handle wrap, image lifetime
+and cleanup under ASan/UBSan, without accessing a camera.

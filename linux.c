@@ -1,7 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "services.h"
 #include "zx/heap.h"
-#include "zx/json.h"
+#include "../json/host.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/videodev2.h>
@@ -281,6 +281,16 @@ static void poll_camera(Camera *c) {
   }
 }
 
+/* Replies are raw JSON data. A value with no RFC 8259 form is a defect in
+ * this provider: fail with its name instead of dropping it. */
+static ZxValue camera_wire(ZxRuntime *r, ZxValue data) {
+  ZiranJsonHostResult written = ziran_json_host_write(r, data);
+  if (written.error) {
+    zx_error("camera JSON data: %s", written.error);
+  }
+  return written.value;
+}
+
 static ZxValue status(ZxRuntime *r, Camera *c) {
   ZxValue keys[] = {zx_utf8(r, "state"),   zx_utf8(r, "reason"), zx_utf8(r, "frame"),
                     zx_utf8(r, "width"),   zx_utf8(r, "height"), zx_utf8(r, "rotation"),
@@ -294,13 +304,13 @@ static ZxValue status(ZxRuntime *r, Camera *c) {
       zx_number(c->frame),         zx_number(c->width / step),
       zx_number(c->height / step), zx_number(0),
       zx_number(c->preview),       zx_number(c->luma)};
-  return zx_json_stringify(r, zx_object(r, keys, values, 8));
+  return camera_wire(r, zx_object(r, keys, values, 8));
 }
 
 static ZxValue call(ZxRuntime *r, void *host, ZxValue request) {
   Camera *c = host;
   ZxValue input = request.type == ZX_STRING && request.heap->length <= 256
-                      ? field(r, zx_json_parse(r, request, 1), "value")
+                      ? ziran_json_host_read(r, request).value
                       : zx_void();
   ZxValue op = field(r, input, "op");
   if (eq(op, "open")) {

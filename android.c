@@ -1,6 +1,6 @@
 #include "android.h"
 #include "zx/heap.h"
-#include "zx/json.h"
+#include "../json/host.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -44,10 +44,20 @@ static int equals(ZxValue value, const char *expected) {
   return 1;
 }
 
+/* Replies are raw JSON data. A value with no RFC 8259 form is a defect in
+ * this provider: fail with its name instead of dropping it. */
+static ZxValue camera_wire(ZxRuntime *r, ZxValue data) {
+  ZiranJsonHostResult written = ziran_json_host_write(r, data);
+  if (written.error) {
+    zx_error("camera JSON data: %s", written.error);
+  }
+  return written.value;
+}
+
 static ZxValue failure(ZxRuntime *runtime, const char *reason) {
   ZxValue keys[] = {zx_utf8(runtime, "state"), zx_utf8(runtime, "reason")};
   ZxValue values[] = {zx_utf8(runtime, "error"), zx_utf8(runtime, reason)};
-  return zx_json_stringify(runtime, zx_object(runtime, keys, values, 2));
+  return camera_wire(runtime, zx_object(runtime, keys, values, 2));
 }
 
 static void forget(Picture *picture) {
@@ -156,7 +166,7 @@ static const char *take_frame(Camera *camera, double frame) {
 static ZxValue live(ZxRuntime *runtime, Camera *camera, ZxValue status) {
   ZxValue frame = field(runtime, status, "frame");
   if (frame.type != ZX_NUMBER) {
-    return zx_json_stringify(runtime, status);
+    return camera_wire(runtime, status);
   }
   if (frame.number != camera->frame) {
     const char *problem = take_frame(camera, frame.number);
@@ -166,7 +176,7 @@ static ZxValue live(ZxRuntime *runtime, Camera *camera, ZxValue status) {
   }
   zx_set(runtime, status, zx_utf8(runtime, "preview"), zx_number(camera->preview));
   zx_set(runtime, status, zx_utf8(runtime, "luma"), zx_number(camera->luma));
-  return zx_json_stringify(runtime, status);
+  return camera_wire(runtime, status);
 }
 
 static ZxValue call(ZxRuntime *runtime, void *opaque, ZxValue input) {
@@ -174,13 +184,13 @@ static ZxValue call(ZxRuntime *runtime, void *opaque, ZxValue input) {
   if (input.type != ZX_STRING || input.heap->length > 256) {
     return failure(runtime, "request");
   }
-  ZxValue operation = field(runtime, zx_json_parse(runtime, input, 1), "value");
+  ZxValue operation = ziran_json_host_read(runtime, input).value;
   operation = field(runtime, operation, "op");
   ZxValue reply = zx_java_call(runtime, camera->java, input);
   if (reply.type != ZX_STRING) {
     return failure(runtime, "unavailable");
   }
-  ZxValue status = field(runtime, zx_json_parse(runtime, reply, 1), "value");
+  ZxValue status = ziran_json_host_read(runtime, reply).value;
   if (!equals(field(runtime, status, "state"), "live")) {
     forget_all(camera);
     return reply;

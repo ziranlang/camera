@@ -4,7 +4,7 @@
   "license": "BSD-3-Clause",
   "description": "Show the camera's live picture and hand its frames to readers such as QR decoding.",
   "dependencies": {
-    "ziran/host": "48b66f1139a6afd5896b1648e4e88ed9dbea45f1"
+    "ziran/host": "143197035d88daccf8049e48d2b11f0ab253a70f"
   },
   "hosts": {
     "service": "service.json",

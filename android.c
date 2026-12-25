@@ -147,18 +147,18 @@ static int keep(Camera *camera, unsigned char *bytes, size_t length, const char 
   return picture->id;
 }
 
-static const char *take_frame(Camera *camera, double frame) {
+static const char *take_frame(Camera *camera, double frame, int surface) {
   size_t luma_length = 0, preview_length = 0;
   unsigned char *luma = take(camera, camera->take_luma, LUMA_BYTES, &luma_length);
   unsigned char *preview =
-      luma ? take(camera, camera->take_preview, PREVIEW_BYTES, &preview_length) : NULL;
-  if (!luma || !preview) {
+      luma && !surface ? take(camera, camera->take_preview, PREVIEW_BYTES, &preview_length) : NULL;
+  if (!luma || (!surface && !preview)) {
     free(luma);
     free(preview);
     return "camera";
   }
   camera->luma = keep(camera, luma, luma_length, "image/x-ziran-gray");
-  camera->preview = keep(camera, preview, preview_length, "image/jpeg");
+  camera->preview = surface ? 0 : keep(camera, preview, preview_length, "image/jpeg");
   camera->frame = frame;
   return NULL;
 }
@@ -169,7 +169,7 @@ static ZxValue live(ZxRuntime *runtime, Camera *camera, ZxValue status) {
     return camera_wire(runtime, status);
   }
   if (frame.number != camera->frame) {
-    const char *problem = take_frame(camera, frame.number);
+    const char *problem = take_frame(camera, frame.number, equals(field(runtime, status, "view"), "surface"));
     if (problem) {
       return failure(runtime, problem);
     }

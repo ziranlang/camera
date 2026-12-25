@@ -49,8 +49,8 @@ function status(message: Record<string, unknown>): Status {
   };
 }
 
-export function open(facing: Facing): Status {
-  return status({ op: "open", facing: facing });
+export function open(facing: Facing, liveView = false): Status {
+  return status({ op: "open", facing: facing, liveView });
 }
 
 export function poll(): Status {

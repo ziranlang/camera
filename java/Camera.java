@@ -27,6 +27,12 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Size;
 import android.view.Surface;
+import android.view.SurfaceView;
+import android.view.SurfaceHolder;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import java.util.Arrays;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.Collections;
@@ -67,6 +73,10 @@ public final class Camera {
     private int sensorOrientation;
     private boolean front;
     private long lastFrame;
+    private boolean liveView;
+    private SurfaceView view;
+    private Surface display;
+    private boolean configuring;
 
     public static final class Permission extends Fragment {
         Camera camera;
@@ -100,7 +110,7 @@ public final class Camera {
             JSONObject input = new JSONObject(request);
             switch (input.optString("op")) {
                 case "open":
-                    return open(input.optString("facing", "back"));
+                    return open(input.optString("facing", "back"), input.optBoolean("liveView"));
                 case "poll":
                     return poll();
                 case "close":
@@ -132,13 +142,14 @@ public final class Camera {
         }
     }
 
-    private String open(String facing) {
+    private String open(String facing, boolean live) {
         if (!"back".equals(facing) && !"front".equals(facing))
             return failure("request");
         synchronized (lock) {
             if ("permission".equals(state) || "starting".equals(state)
                 || "live".equals(state))
                 return statusLocked(false);
+            liveView = live;
         }
         Activity activity = window.get();
         if (activity == null || activity.isFinishing())
@@ -255,6 +266,14 @@ public final class Camera {
             }
             frames.setOnImageAvailableListener(
                 source -> frame(source, token), cameraHandler);
+            if (liveView) {
+                Activity activity = window.get();
+                if (activity == null) {
+                    fail(token, "stopped");
+                    return;
+                }
+                activity.runOnUiThread(() -> attach(activity, token, size));
+            }
             manager.openCamera(id, new CameraDevice.StateCallback() {
                 @Override
                 public void onOpened(CameraDevice camera) {
@@ -309,22 +328,73 @@ public final class Camera {
         return best;
     }
 
+    // Let Camera2 feed the compositor directly. The independent ImageReader
+    // supplies gray samples to the scanner, never timing the live view.
+    private void attach(Activity activity, int token, Size size) {
+        FrameLayout root = activity.findViewById(android.R.id.content);
+        if (root == null || activity.isFinishing() || activity != window.get()) {
+            fail(token, "stopped");
+            return;
+        }
+        SurfaceView target = new SurfaceView(activity) {
+            @Override protected void onMeasure(int w, int h) {
+                boolean turn = displayRotation() % 180 != 0;
+                int width = turn ? size.getHeight() : size.getWidth();
+                int height = turn ? size.getWidth() : size.getHeight();
+                float scale = Math.min(MeasureSpec.getSize(w) * .94f / width,
+                    MeasureSpec.getSize(h) * .72f / height);
+                setMeasuredDimension(Math.round(width * scale), Math.round(height * scale));
+            }
+        };
+        synchronized (lock) {
+            if (token != generation) return;
+            view = target;
+        }
+        target.setZOrderMediaOverlay(true);
+        target.getHolder().setFixedSize(size.getWidth(), size.getHeight());
+        target.getHolder().addCallback(new SurfaceHolder.Callback() {
+            public void surfaceCreated(SurfaceHolder holder) {}
+            public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+                synchronized (lock) {
+                    if (token != generation) return;
+                    display = holder.getSurface();
+                    handler.post(() -> configure(token));
+                }
+            }
+            public void surfaceDestroyed(SurfaceHolder holder) { fail(token, "stopped"); }
+        });
+        root.addView(target, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+    }
+
     private void opened(int token, CameraDevice camera) {
-        ImageReader frames;
         synchronized (lock) {
             if (token != generation) {
                 camera.close();
                 return;
             }
             device = camera;
+        }
+        configure(token);
+    }
+
+    private void configure(int token) {
+        ImageReader frames;
+        CameraDevice camera;
+        Surface output;
+        synchronized (lock) {
+            if (token != generation || configuring || device == null || (liveView && display == null)) return;
+            configuring = true;
             frames = reader;
+            camera = device;
+            output = display;
         }
         try {
-            camera.createCaptureSession(Collections.singletonList(frames.getSurface()),
+            camera.createCaptureSession(output == null ? Collections.singletonList(frames.getSurface())
+                    : Arrays.asList(frames.getSurface(), output),
                 new CameraCaptureSession.StateCallback() {
                     @Override
                     public void onConfigured(CameraCaptureSession configured) {
-                        configuredSession(token, camera, configured, frames);
+                        configuredSession(token, camera, configured, frames, output);
                     }
 
                     @Override
@@ -340,7 +410,7 @@ public final class Camera {
     }
 
     private void configuredSession(int token, CameraDevice camera,
-        CameraCaptureSession configured, ImageReader frames) {
+        CameraCaptureSession configured, ImageReader frames, Surface output) {
         synchronized (lock) {
             if (token != generation) {
                 configured.close();
@@ -352,6 +422,7 @@ public final class Camera {
             CaptureRequest.Builder request =
                 camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             request.addTarget(frames.getSurface());
+            if (output != null) request.addTarget(output);
             request.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
             int[] focus = manager.getCameraCharacteristics(camera.getId())
                               .get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
@@ -394,27 +465,28 @@ public final class Camera {
         try {
             long now = SystemClock.uptimeMillis();
             int rotation;
-            boolean mirror;
+            boolean mirror, streaming;
             synchronized (lock) {
                 if (token != generation || now - lastFrame < FRAME_INTERVAL)
                     return;
                 lastFrame = now;
                 rotation = displayRotation();
                 mirror = front;
+                streaming = liveView;
             }
             int width = image.getWidth();
             int height = image.getHeight();
             Image.Plane[] planes = image.getPlanes();
             byte[] gray = lumaPlane(planes[0], width, height);
-            Preview picture = preview(planes, gray, width, height, rotation, mirror);
+            Preview picture = streaming ? null : preview(planes, gray, width, height, rotation, mirror);
             synchronized (lock) {
                 if (token != generation)
                     return;
                 sequence++;
                 luma = gray;
-                preview = picture.jpeg;
-                previewWidth = picture.width;
-                previewHeight = picture.height;
+                preview = streaming ? null : picture.jpeg;
+                previewWidth = streaming ? (rotation % 180 == 0 ? width : height) : picture.width;
+                previewHeight = streaming ? (rotation % 180 == 0 ? height : width) : picture.height;
                 frameRotation = rotation;
             }
         } catch (RuntimeException error) {
@@ -587,6 +659,7 @@ public final class Camera {
     }
 
     private void stop(int token, boolean conditional, String next, String why) {
+        SurfaceView oldView;
         HandlerThread oldThread;
         Handler oldHandler;
         ImageReader oldReader;
@@ -598,6 +671,10 @@ public final class Camera {
             generation++;
             state = next;
             reason = why;
+            oldView = view;
+            view = null;
+            display = null;
+            configuring = false;
             oldThread = thread;
             oldHandler = handler;
             oldReader = reader;
@@ -614,6 +691,10 @@ public final class Camera {
             polledPreview = null;
             frameRotation = 0;
         }
+        if (oldView != null) new Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (oldView.getParent() instanceof ViewGroup)
+                ((ViewGroup) oldView.getParent()).removeView(oldView);
+        });
         Runnable release = () -> {
             if (oldSession != null)
                 oldSession.close();
@@ -644,6 +725,7 @@ public final class Camera {
                 polledLuma = luma;
                 polledPreview = preview;
                 result.put("frame", sequence);
+                if (liveView) result.put("view", "surface");
                 result.put("width", previewWidth);
                 result.put("height", previewHeight);
                 result.put("rotation", frameRotation);

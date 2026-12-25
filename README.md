@@ -21,6 +21,8 @@ geometry consistently even if the display turns while processing.
 | `error` | The camera stopped: `stopped` (another app or the system took it), `busy`, `disabled` or `camera`. |
 | `closed` | Not started, or closed. |
 
+On Android, `open("back", true)` displays a centered live Camera2 surface until close. This mode returns luma for analysis and skips JPEG previews. Other platforms keep the usual preview handles.
+
 `open` takes `back` or `front` and asks for `android.permission.CAMERA` at run
 time when needed. A live status carries two live image handles for the
 newest frame. `preview` is an upright image of at most 480 pixels per side for

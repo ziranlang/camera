@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show live Windows camera previews and supply unmirrored brightness frames to readers.
+
 - Show an optional continuous Android camera view while scanning frames.
 
 - Read and write service JSON with the raw `ziran/json` host codec instead of

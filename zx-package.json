@@ -12,6 +12,8 @@
     "include": [
       "android.c",
       "linux.c",
+      "desktop.h",
+      "windows.c",
       "unavailable.c",
       "java/Camera.java",
       "web.ts"

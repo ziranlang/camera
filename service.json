@@ -6,6 +6,10 @@
       "linux.c"
     ]
   },
+  "windows": {
+    "sources": ["windows.c"],
+    "libraries": ["mf", "mfreadwrite", "mfplat", "mfuuid", "ole32", "uuid"]
+  },
   "android": {
     "sources": [
       "android.c"

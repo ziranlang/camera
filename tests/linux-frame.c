@@ -3,7 +3,7 @@
 #include <assert.h>
 
 int main(void) {
-  Camera c = {.fd = -1, .width = 4, .height = 2, .stride = 12};
+  Camera c = {.capture.fd = -1, .width = 4, .height = 2, .stride = 12};
   const unsigned char input[24] = {16, 128, 235, 128, 81, 90,  145, 240,
                                    99, 99,  99,  99,  32, 128, 64,  128,
                                    96, 128, 128, 128, 99, 99,  99,  99};
@@ -35,7 +35,7 @@ int main(void) {
   assert(frame(&c, input, sizeof input));
   assert(c.luma > 0 && c.luma < ZX_IMAGE_SPAN && c.preview == 1);
   clear(&c);
-  assert(c.preview == 0 && c.luma == 0 && c.fd == -1);
+  assert(c.preview == 0 && c.luma == 0 && c.capture.fd == -1);
   puts("PASS Linux camera frame conversion, raw geometry, mirrored preview and bounded "
        "image lifetime");
   return 0;

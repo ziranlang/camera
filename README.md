@@ -45,3 +45,17 @@ frame-conversion regression.
 The fixture `tests/linux-frame.c` exercises production conversion, stride,
 front preview mirroring, unmirrored raw geometry, handle wrap, image lifetime
 and cleanup under ASan/UBSan, without accessing a camera.
+
+Windows uses the first Media Foundation video capture device. It requests
+YUY2 and reads one sample asynchronously per poll. The system provides
+capture and format negotiation through the Windows SDK interfaces exposed
+by MinGW-w64. No camera driver or codec is bundled. The BSD-3-Clause Linux
+YUYV conversion, three-frame image ring and service contract are shared in
+`desktop.h`. The same geometry and front preview mirroring apply on both
+desktops. Windows reports an error for an unsupported format or a frame
+larger than 4096 pixels on either side.
+
+Run `sh ../../tools/native-env ../../tools/private-app sh tests/windows-frame.sh`
+for the synthetic Media Foundation sample test under Wine. It does not open
+a camera. Real device selection and camera permission prompts require a
+separate hardware check.
